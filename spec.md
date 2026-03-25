@@ -461,7 +461,30 @@ Rotation procedure:
 1. The runtime selects a new `algorithm_id`.
 2. Subsequent `encode` calls use the new algorithm. The key derivation (§6.6) incorporates `algorithm_id`, so the key changes automatically.
 3. No negotiation or signaling is required within a single runtime — the same runtime encodes and decodes.
-4. For cross-runtime channels, algorithm agreement is part of the bilateral channel contract (deferred to `federation.md`).
+4. For cross-runtime channels, algorithm agreement is part of the bilateral channel contract (§6.8).
+
+### 6.8 Algorithm Registry
+
+**Algorithm identifier format.** Each encoding algorithm is identified by a short ASCII byte string (e.g., `b"aes-256-gcm"`). The identifier MUST consist of lowercase ASCII letters, digits, and hyphens only. It MUST be between 3 and 32 bytes in length.
+
+**Registry.** The protocol defines the following encoding algorithms:
+
+| Algorithm ID | Algorithm | Key Size | Nonce | Tag | Status |
+|-------------|-----------|----------|-------|-----|--------|
+| `aes-256-gcm` | AES-256-GCM | 256 bits | 12 bytes | 128 bits | REQUIRED |
+
+A conformant implementation MUST support `aes-256-gcm`. Implementations MAY support additional algorithms provided they satisfy the conformance guarantees in §6.4.
+
+**Intra-runtime algorithm selection.** For channels within a single runtime, the runtime selects the encoding algorithm from its own configuration. No negotiation is required — the same runtime encodes and decodes.
+
+**Cross-runtime algorithm agreement.** For channels spanning two runtimes, both runtimes MUST use the same encoding algorithm for a given bilateral channel. Algorithm agreement is established during cross-runtime channel setup:
+
+1. Both runtimes exchange their list of supported algorithms, ordered by preference.
+2. The selected algorithm is the first algorithm from the initiating runtime's list that also appears in the responding runtime's list.
+3. If the intersection is empty, channel establishment MUST fail with an error.
+4. The selected algorithm is stored in the bilateral channel metadata and MUST be used for all cross-runtime encoding on that bilateral channel.
+
+**No fallback.** If two runtimes have no common encoding algorithm, they MUST NOT communicate on that bilateral channel. This is a deployment configuration error, not a protocol failure.
 
 ---
 
