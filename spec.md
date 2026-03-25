@@ -339,7 +339,21 @@ The frame depth `k` is set per channel at establishment time by the runtime. It 
 | 4 (default) | 512 bits | 128 bytes |
 | 8 | 1024 bits | 256 bytes |
 
-The default depth `k = 4` provides 512 bits of frame entropy — well beyond the bounds required in §8. The runtime may increase `k` for high-security channels or decrease it where bandwidth is constrained, provided the minimum entropy bound (§8) is satisfied.
+The default depth `k = 4` provides 512 bits of frame entropy — well beyond the bounds required in §8. The runtime MAY increase `k` for high-security channels or decrease it where bandwidth is constrained, provided the minimum entropy bound (§8) is satisfied.
+
+### 5.7 Entropy Requirements
+
+This section resolves Open Question 3 from `abstract.md` — the minimum entropy bounds for the CSPRNG used in frame derivation.
+
+**CSPRNG entropy floor.** The OS CSPRNG used for jitter (§5.3) MUST provide at least 256 bits of entropy per invocation. Implementations MUST use `os.urandom()` or an equivalent OS-level CSPRNG that draws from a kernel entropy pool seeded by hardware randomness sources.
+
+**CSPRNG failure behavior.** If the OS CSPRNG is unavailable or raises an error, the runtime MUST raise a fatal error (e.g., `CSPRNGError`) and MUST NOT fall back to weaker randomness sources (e.g., `random.getrandbits()`, unseeded PRNGs, or deterministic fallbacks). A runtime that cannot provide strong jitter MUST halt message processing rather than produce predictable frames.
+
+**No weak fallback.** Implementations MUST NOT implement degraded-mode operation where frames are generated without CSPRNG jitter. A frame generated without fresh entropy is deterministic given the ratchet state, reducing security from the stochastic bounds (§8.5) to the deterministic bounds (§8.2). While the deterministic bounds are still strong (`1 / 2^(128k)` per guess), the stochastic trajectory unpredictability that compounds security across exchanges is lost entirely.
+
+**Health check (RECOMMENDED).** Implementations SHOULD periodically verify CSPRNG availability by drawing a test sample at a configurable interval (recommended: every 60 seconds). If the health check fails, the runtime SHOULD enter a degraded state where it rejects new message sends but continues to serve status queries. This provides early warning of entropy exhaustion rather than failing at frame derivation time.
+
+**Distribution entropy bounds.** The distribution `D` produced by `F` (§5.1) has per-block entropy of exactly `b·8 = 128` bits (from the uniform jitter) and total frame entropy of `128k` bits for depth `k`. The minimum depth `k ≥ 2` (§8.8) ensures at least 256 bits of total frame entropy per message — sufficient that an attacker cannot guess into the support with non-negligible probability even at `2^128` queries (§8.3). The collision probability at `2^64` observations is bounded by `1 / 2^(128k - 127)` (§8.4), which is negligible for all conformant values of `k`.
 
 ---
 
