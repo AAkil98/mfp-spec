@@ -307,6 +307,20 @@ The following invariants MUST hold across all stages:
 3. **Agent opacity.** Agents MUST see only stages 1 (ACCEPT, via `mfp_send` return) and 6 (DELIVER, via message delivery). Stages 2–5 MUST be invisible.
 4. **Ordering.** Stages MUST execute in strict sequence. No stage MUST begin before the previous stage completes. There MUST NOT be pipelining within a single message.
 
+### 4.9 Concurrency Model
+
+The lifecycle invariants (§4.8) define the ordering within a single message. This section defines the concurrency semantics across messages.
+
+**Per-channel serialization.** Messages on the same channel MUST be processed in strict serial order. The runtime MUST NOT begin processing message `M_{t+1}` on a channel until processing of `M_t` — including ratchet state advancement and `Sg` recomputation — has completed. This ensures that `Sₗ` advances exactly once per message in strict step order, and that no two messages on the same channel observe the same ratchet state.
+
+**Cross-channel concurrency.** Messages on different channels MAY be processed concurrently. The runtime is not required to serialize processing across channels. Concurrent processing of different channels is safe because each channel has independent `Sₗ` state and independent transaction step `t`.
+
+**`Sg` atomicity.** The global state `Sg` is derived from all channel states (`spec.md` §4.3). When multiple channels advance concurrently, the `Sg` recomputation MUST be serialized — the runtime MUST NOT produce an `Sg` that reflects a partial set of concurrent advancements. In practice, the sequence (advance `Sₗ`, recompute `Sg`) MUST be atomic with respect to other channels' state advancement sequences.
+
+**Bilateral serialization.** For cross-runtime channels, all agent channels multiplexed on the same bilateral channel `S_AB` MUST be serialized. The bilateral state advances with every cross-runtime message regardless of which agent pair sent it (`federation.md` §2.3). Concurrent sends from different agent pairs on the same bilateral channel would race on `S_AB` advancement.
+
+**Async compatibility.** The concurrency model applies equally to synchronous and asynchronous execution. An async runtime MUST enforce the same per-channel serialization guarantees using async-compatible synchronization primitives. The choice of synchronization mechanism (threading locks, async locks, event loops) is implementation-defined; the ordering guarantees are not.
+
 ---
 
 ## 5. Agent Identity Model
@@ -641,6 +655,52 @@ validate_frame(M, channel) → valid | invalid
 Step 5 MUST use constant-time comparison to prevent timing side channels (`threat-model.md` §4.10).
 
 **Intra-runtime optimization.** For intra-runtime messages, the runtime holds the generated frame in memory from FRAME through VALIDATE. Step 4 (re-derivation) can be skipped — the runtime compares against the frame it generated. This is an optimization, not a semantic change. Cross-runtime messages always require full re-derivation.
+
+---
+
+### 9.6 Audit Events
+
+The runtime SHOULD emit structured audit events for all state-changing operations. Audit events are not agent-visible — they are for operator observability and post-compromise forensics (`threat-model.md` §5.3, I9).
+
+**Event types.** The following event types are defined:
+
+| Event Type | Trigger | Required Fields |
+|-----------|---------|-----------------|
+| `AGENT_BOUND` | Agent binding completes | `agent_id` |
+| `AGENT_UNBOUND` | Agent unbinding completes | `agent_id`, `reason` |
+| `CHANNEL_ESTABLISHED` | Channel created | `channel_id`, `agent_a`, `agent_b` |
+| `CHANNEL_CLOSED` | Channel closed | `channel_id`, `reason` |
+| `MESSAGE_SENT` | Message accepted at ACCEPT stage | `channel_id`, `sender`, `step` |
+| `MESSAGE_DELIVERED` | Message delivered at DELIVER stage | `channel_id`, `recipient`, `step` |
+| `MESSAGE_REJECTED` | Message failed validation | `channel_id`, `step`, `failure_type` |
+| `QUARANTINE_AGENT` | Agent quarantined | `agent_id`, `reason` |
+| `QUARANTINE_CHANNEL` | Channel quarantined | `channel_id`, `reason` |
+| `RESTORE_AGENT` | Agent restored from quarantine | `agent_id` |
+| `RESTORE_CHANNEL` | Channel restored from quarantine | `channel_id` |
+| `BILATERAL_BOOTSTRAP` | Bilateral channel established | `bilateral_id`, `peer_runtime` |
+| `RECOVERY_STARTED` | Recovery protocol entered | `bilateral_id`, `diagnosis` |
+| `RECOVERY_COMPLETED` | Recovery protocol exited | `bilateral_id`, `result` |
+
+**Required fields for all events:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `timestamp` | ISO 8601 | Time of event. |
+| `event_type` | string (enum) | One of the event types above. |
+| `runtime_id` | string | Truncated runtime identity (8 hex characters). |
+| `correlation_id` | string | Trace ID for the operation that triggered the event. |
+| `success` | boolean | Whether the operation succeeded. |
+
+**Redaction rules:**
+
+1. Audit events MUST NOT contain raw payload content (`P`).
+2. Audit events MUST NOT contain ratchet state values (`Sₗ`, `Sg`, `S_AB`).
+3. Audit events MUST NOT contain encoding keys or nonces.
+4. Audit events MUST NOT contain frame block data.
+5. Audit events MUST NOT contain shared PRNG seeds.
+6. Agent IDs and channel IDs SHOULD be truncated to 8 hex characters in non-debug mode to limit correlation surface.
+
+**Retention (RECOMMENDED).** Implementations SHOULD retain audit events for at least 30 days. The retention period is a deployment configuration, not a protocol requirement.
 
 ---
 
