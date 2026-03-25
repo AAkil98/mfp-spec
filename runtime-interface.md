@@ -73,9 +73,9 @@ The runtime interface has three layers, ordered by decreasing privilege:
 
 The agent-facing interface is governed by three constraints derived from the threat model (`threat-model.md` §2.2, §5.2):
 
-1. **Agents never see frames, encoded payloads, ratchet state, encoding keys, or channel metadata beyond their own channel identifiers.** (B1 invariant — frame invisibility)
-2. **Every agent output passes through the runtime before taking effect.** (Isolation property I1 — total mediation)
-3. **Agent identity is unforgeable — the runtime determines the caller, not the caller's claim.** (Isolation property I6 — deterministic identity)
+1. **Agents MUST NOT see frames, encoded payloads, ratchet state, encoding keys, or channel metadata beyond their own channel identifiers.** (B1 invariant — frame invisibility)
+2. **Every agent output MUST pass through the runtime before taking effect.** (Isolation property I1 — total mediation)
+3. **Agent identity MUST be unforgeable — the runtime MUST determine the caller, not the caller's claim.** (Isolation property I6 — deterministic identity)
 
 These constraints produce a minimal interface: agents submit plaintext, receive plaintext, and query their own channel list. Nothing else.
 
@@ -219,13 +219,13 @@ For cross-runtime messages, the runtime inserts a TRANSIT stage between ENCODE a
 
 **Runtime actions:**
 
-1. Verify the calling agent is bound and not quarantined.
-2. Verify `channel` is a valid channel the calling agent is bound to.
-3. Verify the channel is active (not quarantined or closed).
-4. Assign a `message_id`.
+1. The runtime MUST verify the calling agent is bound and not quarantined.
+2. The runtime MUST verify `channel` is a valid channel the calling agent is bound to.
+3. The runtime MUST verify the channel is active (not quarantined or closed).
+4. The runtime MUST assign a `message_id`.
 5. Return `receipt` to the calling agent.
 
-**On failure:** Return `error` to the calling agent (§7). No state is modified.
+**On failure:** Return `error` to the calling agent (§7). No state MUST be modified.
 
 ### 4.3 Stage 2 — FRAME
 
@@ -300,12 +300,12 @@ For cross-runtime messages, the runtime inserts a TRANSIT stage between ENCODE a
 
 ### 4.8 Lifecycle Invariants
 
-The following invariants hold across all stages:
+The following invariants MUST hold across all stages:
 
-1. **No partial messages.** A message either completes all six stages or is discarded entirely. There is no state for a partially processed message.
-2. **No state modification on failure.** If any stage fails, ratchet state (`Sₗ`, `Sg`) is unchanged. State advances only on successful completion of VALIDATE (stage 4).
-3. **Agent opacity.** Agents see only stages 1 (ACCEPT, via `mfp_send` return) and 6 (DELIVER, via message delivery). Stages 2–5 are invisible.
-4. **Ordering.** Stages execute in strict sequence. No stage begins before the previous stage completes. There is no pipelining within a single message.
+1. **No partial messages.** A message MUST either complete all six stages or be discarded entirely. There MUST NOT be a state for a partially processed message.
+2. **No state modification on failure.** If any stage fails, ratchet state (`Sₗ`, `Sg`) MUST remain unchanged. State MUST advance only on successful completion of VALIDATE (stage 4).
+3. **Agent opacity.** Agents MUST see only stages 1 (ACCEPT, via `mfp_send` return) and 6 (DELIVER, via message delivery). Stages 2–5 MUST be invisible.
+4. **Ordering.** Stages MUST execute in strict sequence. No stage MUST begin before the previous stage completes. There MUST NOT be pipelining within a single message.
 
 ---
 
@@ -401,11 +401,11 @@ Channels are closed by the runtime, not by agents. Closure is a Layer 2 operatio
 
 1. The runtime sets channel status to `closed`.
 2. Pending messages on the channel are discarded.
-3. The runtime zeros the channel's ratchet state `Sₗ` in memory.
-4. The runtime recomputes `Sg` without the closed channel's state.
+3. The runtime MUST zero the channel's ratchet state `Sₗ` in memory.
+4. The runtime MUST recompute `Sg` without the closed channel's state.
 5. The channel is removed from both agents' `mfp_channels()` results.
 
-**State zeroing.** On closure, `Sₗ` is overwritten with zeros in memory. If the runtime persists state to disk, the persisted state for the closed channel is also zeroed. This ensures forward secrecy extends to channel teardown — a closed channel's ratchet state cannot be recovered from memory or storage.
+**State zeroing.** On closure, `Sₗ` MUST be overwritten with zeros in memory. If the runtime persists state to disk, the persisted state for the closed channel MUST also be zeroed. This ensures forward secrecy extends to channel teardown — a closed channel's ratchet state cannot be recovered from memory or storage.
 
 ### 6.5 Channel Lifecycle Summary
 
@@ -510,9 +510,9 @@ The runtime quarantines an agent or channel when it detects behavior that violat
 
 **Agent quarantine:**
 
-1. All protocol tools (`mfp_send`, `mfp_channels`, `mfp_status`) are revoked. Pending tool calls return `QUARANTINED`.
-2. All channels the agent participates in are also quarantined.
-3. Messages in transit to the quarantined agent are discarded.
+1. All protocol tools (`mfp_send`, `mfp_channels`, `mfp_status`) MUST be revoked. Pending tool calls MUST return `QUARANTINED`.
+2. All channels the agent participates in MUST also be quarantined.
+3. Messages in transit to the quarantined agent MUST be discarded.
 4. The agent's execution may continue (the runtime does not necessarily terminate the agent process), but it cannot participate in any protocol communication.
 
 **Channel quarantine:**
@@ -538,7 +538,7 @@ Restoration returns a quarantined agent or channel to active status. It is a Lay
 2. The channel resumes from its current `Sₗ` and `t`. No state is reset — the ratchet continues from where it was frozen.
 3. Both agents see status `active` in `mfp_channels()`.
 
-**No automatic restoration.** The runtime does not automatically restore quarantined agents or channels. Quarantine is a containment action that requires operator judgment to resolve. Automatic restoration would allow a compromised agent to cycle between quarantine and active status indefinitely.
+**No automatic restoration.** The runtime MUST NOT automatically restore quarantined agents or channels. Quarantine is a containment action that requires operator judgment to resolve. Automatic restoration would allow a compromised agent to cycle between quarantine and active status indefinitely.
 
 ### 8.5 Quarantine vs. Closure Decision
 
@@ -584,7 +584,7 @@ advance_state(channel, frame) → void
   3. Sg = compose(all channel Sₗ values in canonical order)
 ```
 
-Steps 1–3 are atomic. If any step fails, all are rolled back.
+Steps 1–3 MUST be atomic. If any step fails, all MUST be rolled back.
 
 ### 9.3 Encoding and Decoding
 
