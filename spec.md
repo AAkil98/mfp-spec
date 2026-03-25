@@ -71,6 +71,10 @@ The abstract establishes *what* MFP is: a structural integrity mechanism that wr
 | `reverse` | function | Per-block content reflection (defined in §3) |
 | `S[i, j, k]` | tensor | Ratchet state tensor for multi-runtime federation |
 
+### RFC 2119 Keywords
+
+The keywords "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document and the companion specification documents (`runtime-interface.md`, `agent-lifecycle.md`, `federation.md`, `threat-model.md`) are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
 ### Conventions
 
 - **Byte strings** are written as sequences of octets. All fixed-size values in this specification are 32 bytes (256 bits) unless stated otherwise.
@@ -103,7 +107,7 @@ The **block alphabet** `Σ` is the set of all possible blocks:
 |Σ| = 2^128
 ```
 
-Blocks are opaque byte strings. They have no internal structure, no character encoding, and no semantic content. The runtime generates and validates blocks as raw byte sequences. Agents never see blocks — only decoded payloads.
+Blocks are opaque byte strings. They have no internal structure, no character encoding, and no semantic content. The runtime generates and validates blocks as raw byte sequences. Agents MUST NOT see blocks — only decoded payloads.
 
 ### 3.3 Frame Structure
 
@@ -129,13 +133,13 @@ Formally:
 mirror(B₁, B₂, ..., Bₖ) = (reverse(Bₖ), ..., reverse(B₂), reverse(B₁))
 ```
 
-**Constraint.** A message `M` is structurally valid only if:
+**Constraint.** A conformant implementation MUST verify that for every received message `M`:
 
 ```
 frame_close ≡ mirror(frame_open)
 ```
 
-This is a necessary condition for validity, not sufficient. Frame validation additionally requires that `frame_open` matches the runtime's expected sample from `D` (§5).
+This is a necessary condition for validity, not sufficient. The implementation MUST additionally verify that `frame_open` matches the runtime's expected sample from `D` (§5).
 
 ### 3.5 Message Assembly
 
@@ -216,7 +220,7 @@ compose(Sₗ₁, ..., Sₗₙ) = SHA-256(Sₗ₁ ‖ Sₗ₂ ‖ ... ‖ Sₗₙ
 
 The local states are concatenated in a **canonical order** defined by lexicographic sorting of channel identifiers. This ensures `Sg` is deterministic regardless of the order in which channels were established or advanced.
 
-**Recomputation trigger.** `Sg` is recomputed every time any `Sₗ` advances. The runtime maintains `Sg` as a derived value — it is never stored independently or advanced on its own.
+**Recomputation trigger.** `Sg` MUST be recomputed every time any `Sₗ` advances. The runtime MUST maintain `Sg` as a derived value — it MUST NOT be stored independently or advanced on its own.
 
 **Properties:**
 
@@ -236,7 +240,7 @@ The complete state advancement for a single exchange on channel `c` at step `t`:
 4. Recompute global:      Sg' = compose(..., Sₗₜ₊₁, ...)
 ```
 
-Steps 1–4 are **atomic**. If any step fails, no state is modified. The runtime guarantees that partial advancement — where `Sₗ` advances but `Sg` does not, or vice versa — cannot occur.
+Steps 1–4 MUST be **atomic**. If any step fails, no state MUST be modified. The runtime MUST guarantee that partial advancement — where `Sₗ` advances but `Sg` does not, or vice versa — cannot occur.
 
 **Ordering constraint.** Step 3 must follow step 2 because the sampled frame is an input to `f`. Step 4 must follow step 3 because the new `Sₗ` is an input to `compose`. Steps 1 and 2 depend on the current (pre-advancement) state.
 
@@ -272,7 +276,7 @@ This binds the distribution to all three parameters. Changing any one of `t`, `S
 prng = ChaCha20(seed: ds)
 ```
 
-The PRNG state is ephemeral — created for a single frame derivation and discarded after sampling. It is never persisted or reused.
+The PRNG state is ephemeral — created for a single frame derivation and discarded after sampling. It MUST NOT be persisted or reused.
 
 ### 5.3 Sampling Procedure
 
@@ -288,7 +292,7 @@ For i = 1 to k:
 Where:
 
 - `candidate` is the deterministic output of the seeded PRNG. Given the same `ds`, the same candidate sequence is produced.
-- `jitter` is fresh entropy drawn from the operating system's CSPRNG at sampling time. This is the sole source of stochasticity.
+- `jitter` is fresh entropy drawn from the operating system's CSPRNG at sampling time. The runtime MUST draw jitter from the OS CSPRNG. This is the sole source of stochasticity.
 - `XOR` combines the deterministic candidate with the fresh entropy, producing a block that is unpredictable even to an attacker who knows the ratchet state.
 
 The resulting frame is:
@@ -394,17 +398,17 @@ The context is constructed by the runtime at encode time and reconstructed at de
 
 ### 6.4 Guarantees
 
-An encoding scheme is conformant if and only if it satisfies all of the following:
+An encoding scheme MUST satisfy all of the following to be conformant:
 
 1. **Correctness.** For all `P` and valid `ctx`: `decode(encode(P, ctx), ctx) ≡ P`.
-2. **Tamper evidence.** For any `E'(P) ≠ E(P)`: `decode(E'(P), ctx) = ⊥` with overwhelming probability. Modifying any bit of the encoded payload causes decode to fail.
-3. **Context binding.** For any `ctx' ≠ ctx`: `decode(E(P, ctx), ctx') = ⊥` with overwhelming probability. An encoded payload is not portable across channels, steps, or algorithm rotations.
-4. **Opacity.** `E(P)` reveals no information about `P` to an observer without `ctx`. Formally: for any two payloads `P₁`, `P₂` of equal length, `E(P₁, ctx)` and `E(P₂, ctx)` are computationally indistinguishable without knowledge of `key`.
-5. **Atomicity.** Encoding and decoding are all-or-nothing. The runtime never emits a partially encoded payload or delivers a partially decoded one.
+2. **Tamper evidence.** For any `E'(P) ≠ E(P)`: `decode(E'(P), ctx) = ⊥` with overwhelming probability. Modifying any bit of the encoded payload MUST cause decode to fail.
+3. **Context binding.** For any `ctx' ≠ ctx`: `decode(E(P, ctx), ctx') = ⊥` with overwhelming probability. An encoded payload MUST NOT be portable across channels, steps, or algorithm rotations.
+4. **Opacity.** `E(P)` MUST NOT reveal information about `P` to an observer without `ctx`. Formally: for any two payloads `P₁`, `P₂` of equal length, `E(P₁, ctx)` and `E(P₂, ctx)` are computationally indistinguishable without knowledge of `key`.
+5. **Atomicity.** Encoding and decoding MUST be all-or-nothing. The runtime MUST NOT emit a partially encoded payload or deliver a partially decoded one.
 
 ### 6.5 Concrete Algorithm
 
-The default encoding algorithm is **AES-256-GCM**:
+Conformant implementations MUST support **AES-256-GCM** as the encoding algorithm:
 
 ```
 encode(P, ctx):
@@ -426,13 +430,13 @@ Where:
 
 ### 6.6 Key Derivation
 
-The encoding key for a channel is derived from the local ratchet state:
+The encoding key for a channel MUST be derived from the local ratchet state:
 
 ```
 ctx.key = HMAC-SHA-256(key: Sₗ, message: "mfp-encoding-key" ‖ ctx.algorithm_id)
 ```
 
-The key is re-derived on every exchange because `Sₗ` advances with each step. This provides automatic key rotation without an explicit rotation mechanism — every message is encrypted under a different key.
+The key MUST be re-derived on every exchange because `Sₗ` advances with each step. This provides automatic key rotation without an explicit rotation mechanism — every message is encrypted under a different key.
 
 ### 6.7 Algorithm Rotation
 
@@ -504,9 +508,9 @@ S_AB₀.ratchet_state    = HMAC-SHA-256(key: "mfp-bilateral", message: runtime_a
 S_AB₀.shared_prng_seed = HMAC-SHA-256(key: "mfp-bilateral-prng", message: runtime_a ‖ runtime_b)
 ```
 
-Where `runtime_a`, `runtime_b` are the canonical runtime identifiers, lexicographically ordered so that `S_AB₀ ≡ S_BA₀`.
+Where `runtime_a`, `runtime_b` are the canonical runtime identifiers, which MUST be lexicographically ordered so that `S_AB₀ ≡ S_BA₀`.
 
-This deterministic bootstrap suffices for runtimes within the same trust domain. Cross-organizational trust establishment may require additional ceremony (deferred to `federation.md`).
+This deterministic bootstrap suffices for runtimes within the same trust domain. Cross-organizational trust establishment MAY require additional ceremony (deferred to `federation.md`).
 
 ### 7.5 Bilateral State Advancement
 
@@ -518,7 +522,7 @@ Bilateral state advances on each successful cross-runtime exchange:
 2. Runtime A sends framed message to Runtime B.
 3. Runtime B reconstructs frame using same D, shared_prng_seed, and t.
 4. Runtime B validates frame.
-5. On valid frame, both runtimes advance:
+5. On valid frame, both runtimes MUST advance:
      S_AB'.ratchet_state    = f(S_AB.ratchet_state, frame)
      S_AB'.shared_prng_seed = HMAC-SHA-256(key: S_AB.shared_prng_seed, message: frame₁ ‖ ... ‖ frameₖ)
 6. Both runtimes recompute their respective Sg.
