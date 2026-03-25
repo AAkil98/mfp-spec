@@ -186,7 +186,7 @@ Shared secret:
   (Both derive the same shared value.)
 ```
 
-The DH parameters (`g`, `p`) are protocol constants. The specification uses the 2048-bit MODP group from RFC 3526, Group 14. Implementations MAY use X25519 (RFC 7748) as an alternative — the ceremony protocol is agnostic to the specific key agreement scheme provided it produces a shared secret of at least 256 bits.
+The DH parameters (`g`, `p`) are protocol constants. The specification uses the 2048-bit MODP group from RFC 3526, Group 14. Implementations MAY use X25519 (RFC 7748) as an alternative — the ceremony protocol is agnostic to the specific key agreement scheme provided it produces a shared secret of at least 256 bits. The key agreement scheme MUST produce a shared secret of at least 256 bits.
 
 **Phase 3 — Bilateral State Derivation.**
 
@@ -263,14 +263,14 @@ Total message size: `64 + 2k·b + |E(P)|` bytes, where `b = 16` (block size).
 
 ### 5.5 Validation of Envelope
 
-The receiving runtime validates the envelope before processing the protocol message:
+The receiving runtime MUST validate the envelope before processing the protocol message:
 
-1. Verify `magic` equals `0x4D465031`. Reject otherwise.
-2. Verify `version` is supported. Reject otherwise.
-3. Verify `reserved` is zero. Reject otherwise.
-4. Verify `frame_depth` matches the expected depth for this bilateral channel. Reject otherwise.
-5. Verify `channel_id` is a known cross-runtime channel. Reject otherwise.
-6. Verify `step` is the expected next step for this channel. Reject otherwise (but see §7 for recovery procedures).
+1. The runtime MUST verify `magic` equals `0x4D465031`. Reject otherwise.
+2. The runtime MUST verify `version` is supported. Reject otherwise.
+3. The runtime MUST verify `reserved` is zero. Reject otherwise.
+4. The runtime MUST verify `frame_depth` matches the expected depth for this bilateral channel. Reject otherwise.
+5. The runtime MUST verify `channel_id` is a known cross-runtime channel. Reject otherwise.
+6. The runtime MUST verify `step` is the expected next step for this channel. Reject otherwise (but see §7 for recovery procedures).
 7. Extract `M` using `frame_depth` and `payload_len` to determine boundaries.
 
 Envelope validation is cheap — all checks are against known values. An attacker flooding a runtime with garbage envelopes is rejected at step 1 (magic check) with minimal processing.
@@ -365,7 +365,7 @@ Cross-runtime state advancement follows the implicit acknowledgment model (`spec
      Runtime A recomputes Sg_A.
 ```
 
-**Key property.** Neither runtime advances `S_AB` until it has evidence that the other side also advanced. Runtime B advances on receiving a valid frame from A. Runtime A advances on receiving a valid response from B. This is the protocol's built-in protection against unilateral divergence.
+**Key property.** Neither runtime MUST advance `S_AB` until it has evidence that the other side also advanced. Runtime B advances on receiving a valid frame from A. Runtime A advances on receiving a valid response from B. This is the protocol's built-in protection against unilateral divergence.
 
 ### 6.5 Unacknowledged Messages
 

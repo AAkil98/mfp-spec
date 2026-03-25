@@ -501,51 +501,51 @@ The requirements fall into three categories:
 The following properties are **mandatory**. A runtime that does not enforce all of these is non-conformant.
 
 **I1. Output interception (total mediation).**
-Every output produced by an agent — including tool calls, structured responses, and any other form of output — must pass through the runtime before taking effect. The runtime must be able to inspect, modify, or suppress any agent output.
+Every output produced by an agent — including tool calls, structured responses, and any other form of output — MUST pass through the runtime before taking effect. The runtime MUST be able to inspect, modify, or suppress any agent output.
 
 *Rationale.* This is the foundational property. Without total mediation, an agent could emit messages that bypass frame validation, contact external services directly, or produce unmonitored side effects. Every defense in §4 depends on the runtime seeing all agent outputs.
 
 **I2. No direct network access.**
-An agent must not be able to open network connections, resolve DNS, or send/receive data over any network protocol without runtime mediation.
+An agent MUST NOT be able to open network connections, resolve DNS, or send/receive data over any network protocol without runtime mediation.
 
 *Rationale.* Direct network access would allow a compromised agent to exfiltrate data (payload content, timing information, interaction patterns) to an external party. It would also allow the agent to establish covert channels that bypass the protocol entirely — communicating with other agents or external services without frame validation.
 
 **I3. No direct filesystem access to runtime state.**
-An agent must not be able to read or write files containing ratchet state, encoding keys, frame data, channel metadata, or any other protocol-internal state.
+An agent MUST NOT be able to read or write files containing ratchet state, encoding keys, frame data, channel metadata, or any other protocol-internal state.
 
 *Rationale.* If an agent can read the runtime's state files, it can extract `Sₗ`, `Sg`, encoding keys, and frame blocks — breaking frame invisibility (B1 invariant 2) and enabling frame forgery, payload decryption, and state prediction. §4.10 depends on this isolation.
 
 **I4. No inter-agent memory sharing.**
-Agents must not share memory, environment variables, filesystem regions, or any other state that is not mediated by the runtime. Each agent's execution context must be isolated from every other agent's.
+Agents MUST NOT share memory, environment variables, filesystem regions, or any other state that is not mediated by the runtime. Each agent's execution context MUST be isolated from every other agent's.
 
 *Rationale.* Shared memory would allow agents to communicate outside the protocol — bypassing frame validation and encoding. It would also allow a compromised agent to tamper with another agent's context, potentially influencing its outputs without going through a protocol channel.
 
 **I5. No process control.**
-An agent must not be able to spawn, signal, inspect, or terminate processes — including the runtime itself, other agents, or system processes.
+An agent MUST NOT be able to spawn, signal, inspect, or terminate processes — including the runtime itself, other agents, or system processes.
 
 *Rationale.* Process control would allow an agent to interfere with the runtime's execution (e.g., killing the runtime to prevent validation), inspect other agents' memory (e.g., via `/proc`), or spawn processes that operate outside the sandbox.
 
 **I6. Deterministic agent identity.**
-The runtime must ensure that each agent's identity is unforgeable — an agent cannot claim to be a different agent. Identity is assigned by the runtime at bind time and is not modifiable by the agent.
+The runtime MUST ensure that each agent's identity is unforgeable — an agent MUST NOT be able to claim to be a different agent. Identity MUST be assigned by the runtime at bind time and MUST NOT be modifiable by the agent.
 
 *Rationale.* §4.8 (compromised orchestrator escalation) and §4.1 (blind injection) both depend on the runtime knowing which agent produced each output. If an agent can forge its identity, it can impersonate other agents and access their channels.
 
 ### 5.3 Recommended Isolation Properties
 
-The following properties are **recommended**. They strengthen the security model but may not be feasible in all deployment environments.
+The following properties are **recommended**. They strengthen the security model but MAY not be feasible in all deployment environments.
 
 **I7. No timing observation of other agents.**
-An agent should not be able to observe the execution timing of other agents — when they start, how long they run, when they produce output.
+An agent SHOULD NOT be able to observe the execution timing of other agents — when they start, how long they run, when they produce output.
 
 *Rationale.* Timing information can reveal channel activity patterns. While this does not directly compromise frame or payload security, it can leak metadata about communication patterns between other agents. In practice, this is difficult to enforce perfectly in shared-process environments.
 
 **I8. Resource limits.**
-The runtime should enforce resource limits (CPU, memory, execution time) on each agent to prevent denial-of-service by a compromised agent consuming shared resources.
+The runtime SHOULD enforce resource limits (CPU, memory, execution time) on each agent to prevent denial-of-service by a compromised agent consuming shared resources.
 
 *Rationale.* A compromised agent that exhausts runtime resources can prevent other agents from executing — a liveness attack. This is not a safety property (no confidentiality or integrity is compromised), but it affects availability.
 
 **I9. Logging and audit.**
-The runtime should maintain an audit log of agent bindings, channel establishments, message deliveries, and validation failures. The log must be append-only and inaccessible to agents.
+The runtime SHOULD maintain an audit log of agent bindings, channel establishments, message deliveries, and validation failures. The log MUST be append-only and MUST be inaccessible to agents.
 
 *Rationale.* Post-compromise forensics require understanding what happened. The audit log does not prevent attacks — it enables detection and response. The log must not contain ratchet state or frame blocks (to preserve forward secrecy), but it should record events at the protocol-operation level.
 

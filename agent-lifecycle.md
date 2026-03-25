@@ -119,13 +119,13 @@ An agent occupies exactly one state at any time. Six states form the lifecycle:
 
 ### 3.3 Forbidden Transitions
 
-The following transitions are explicitly forbidden:
+The following transitions MUST NOT occur:
 
-- `unregistered → active` — an agent cannot skip binding.
-- `unregistered → quarantined` — cannot quarantine what does not exist.
+- `unregistered → active` — an agent MUST NOT skip binding.
+- `unregistered → quarantined` — the runtime MUST NOT quarantine what does not exist.
 - `terminated → bound` — termination is irreversible. Rebinding creates a new agent.
-- `quarantined → active` (without restore) — quarantine cannot time out or self-resolve.
-- Any agent-initiated transition — agents cannot bind, unbind, quarantine, or restore themselves or other agents. All transitions are initiated by the runtime or the operator.
+- `quarantined → active` (without restore) — quarantine MUST NOT time out or self-resolve.
+- Any agent-initiated transition — agents MUST NOT bind, unbind, quarantine, or restore themselves or other agents. All transitions MUST be initiated by the runtime or the operator.
 
 ---
 
@@ -146,7 +146,7 @@ The bind instruction does NOT include `agent_id` or channel configuration. Ident
 
 ### 4.2 Procedure
 
-The runtime executes the following steps atomically. If any step fails, all preceding steps are rolled back and the agent remains `unregistered`.
+The runtime MUST execute the following steps atomically. If any step fails, all preceding steps MUST be rolled back and the agent MUST remain `unregistered`.
 
 ```
 BIND(agent_config) → agent_id | error
@@ -418,11 +418,11 @@ When an agent is unbound, its peers are affected:
 
 ### 8.4 State Zeroing
 
-Unbinding zeroes all protocol state associated with the agent:
+Unbinding MUST zero all protocol state associated with the agent:
 
-- All `Sₗ` values for channels the agent participated in — in memory and persistent storage.
-- The agent's `agent_id` is removed (not zeroed — it simply ceases to exist in the agent table).
-- No ratchet state, encoding key, or channel metadata survives unbinding.
+- All `Sₗ` values for channels the agent participated in MUST be zeroed — in memory and persistent storage.
+- The agent's `agent_id` MUST be removed (not zeroed — it simply ceases to exist in the agent table).
+- No ratchet state, encoding key, or channel metadata MUST survive unbinding.
 
 This ensures forward secrecy extends to agent removal. After unbinding, recovering the agent's historical ratchet states requires inverting HMAC-SHA-256 — computationally infeasible (`spec.md` §8.6).
 
@@ -482,11 +482,11 @@ When terminating a quarantined agent suspected of compromise:
 
 The following invariants hold across all states and transitions:
 
-**L1. Single state.** An agent occupies exactly one state at any time. There are no intermediate or ambiguous states (the `binding` state is transient but well-defined).
+**L1. Single state.** An agent MUST occupy exactly one state at any time. There MUST NOT be intermediate or ambiguous states (the `binding` state is transient but well-defined).
 
-**L2. Monotonic identity.** An `agent_id`, once assigned, is never reassigned to a different agent. Terminated agents' IDs are retired, not recycled.
+**L2. Monotonic identity.** An `agent_id`, once assigned, MUST NOT be reassigned to a different agent. Terminated agents' IDs MUST be retired, not recycled.
 
-**L3. Tool-state consistency.** The tools available to an agent are always consistent with its state:
+**L3. Tool-state consistency.** The tools available to an agent MUST be consistent with its state:
 - `unregistered`, `binding`, `quarantined`, `terminated`: no tools.
 - `bound`: `mfp_status` only.
 - `active`: all protocol tools.
@@ -499,11 +499,11 @@ There is no state where an agent has `mfp_send` but no channels, or channels but
 
 The transitions `bound → active` (first channel) and `active → bound` (last channel closed) enforce this automatically.
 
-**L5. Atomic transitions.** Every state transition is atomic. If the transition procedure fails at any step, all preceding steps are rolled back and the agent remains in its original state. There is no observable intermediate state during a transition.
+**L5. Atomic transitions.** Every state transition MUST be atomic. If the transition procedure fails at any step, all preceding steps MUST be rolled back and the agent MUST remain in its original state. There MUST NOT be an observable intermediate state during a transition.
 
-**L6. Operator authority.** All lifecycle transitions are initiated by the runtime (automatically, in response to protocol events) or by the operator (via Layer 2 administration). Agents cannot initiate, influence, or observe lifecycle transitions for themselves or other agents. An agent does not know whether it is about to be quarantined or unbound.
+**L6. Operator authority.** All lifecycle transitions MUST be initiated by the runtime (automatically, in response to protocol events) or by the operator (via Layer 2 administration). Agents MUST NOT initiate, influence, or observe lifecycle transitions for themselves or other agents.
 
-**L7. Forward secrecy on removal.** When an agent is unbound or terminated, all ratchet state (`Sₗ`) for its channels is zeroed in memory and persistent storage. No cryptographic state survives agent removal.
+**L7. Forward secrecy on removal.** When an agent is unbound or terminated, all ratchet state (`Sₗ`) for its channels MUST be zeroed in memory and persistent storage. No cryptographic state MUST survive agent removal.
 
 **L8. Global state consistency.** `Sg` is recomputed whenever the set of `Sₗ` values changes — channel establishment (new `Sₗ₀`), channel closure (remove `Sₗ`), or ratchet advancement (updated `Sₗ`). `Sg` is never stale with respect to the current channel set. Note: quarantine does NOT trigger recomputation (`runtime-interface.md` §8.3).
 
