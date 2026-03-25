@@ -275,7 +275,32 @@ The receiving runtime MUST validate the envelope before processing the protocol 
 
 Envelope validation is cheap — all checks are against known values. An attacker flooding a runtime with garbage envelopes is rejected at step 1 (magic check) with minimal processing.
 
-### 5.6 No Encryption of Wire Format
+### 5.6 Version Negotiation
+
+The wire format version field (§5.3, offset 4) enables protocol evolution. When two runtimes first establish a bilateral channel, they MUST negotiate the wire format version before exchanging framed messages.
+
+**Negotiation protocol:**
+
+1. The initiating runtime sends a HELLO message containing:
+   - `magic`: `0x4D465031` (standard magic).
+   - `version`: the highest version the initiator supports.
+   - `flags`: reserved (zero).
+   - All other header fields: zero.
+   - Body: a list of supported versions as big-endian `uint16` values.
+
+2. The responding runtime reads the HELLO:
+   - If it supports any version in the initiator's list, it replies with a HELLO containing the selected version (the highest version common to both sides) in the `version` field.
+   - If no common version exists, it replies with a `VERSION_MISMATCH` message: the same HELLO format but with `flags` bit 15 set and its own supported versions in the body.
+
+3. On `VERSION_MISMATCH`, the initiating runtime MUST NOT send framed messages on this bilateral channel. The channel is unusable until one or both runtimes are upgraded.
+
+4. On successful negotiation, all subsequent messages on this bilateral channel MUST use the negotiated version in their envelope headers. Messages with a version different from the negotiated version MUST be rejected.
+
+**Version negotiation happens once per bilateral channel lifetime.** It is not repeated per message or per cross-runtime channel. The negotiated version MUST be stored alongside the bilateral channel state.
+
+**Backward compatibility.** A runtime that supports versions `[1, 2]` and receives a HELLO from a runtime that supports only `[1]` MUST select version `1` (the highest common version). There is no preference for newer versions beyond what appears in both lists.
+
+### 5.7 No Encryption of Wire Format
 
 The wire format does not add a transport encryption layer. The protocol message `M` already contains an encrypted payload (`E(P)` via AES-256-GCM) and frame blocks that are meaningless without ratchet state. The envelope header fields (`channel_id`, `step`, `sender_runtime`) are metadata that a network observer could infer from traffic patterns anyway.
 
@@ -486,7 +511,30 @@ To support recovery, runtimes MUST persist bilateral state to durable storage:
 
 Persistence MUST be atomic — the runtime either persists the complete advanced state or does not persist at all. Partial persistence (advancing `ratchet_state` but not `shared_prng_seed`) would produce internal inconsistency that cannot be recovered.
 
-Persisted state MUST be encrypted at rest. The encryption key should not be derived from the bilateral state itself (circular dependency). Standard infrastructure key management applies.
+Persisted state MUST be encrypted at rest. The encryption key SHOULD NOT be derived from the bilateral state itself (circular dependency). Standard infrastructure key management applies.
+
+### 7.6 Recovery Convergence
+
+This section resolves Open Question 4 from `abstract.md` — the convergence guarantees for bilateral state recovery.
+
+**Convergence guarantee.** The recovery protocol MUST converge (exit recovery mode) within `max_recovery_attempts` iterations of the NEGOTIATE–RESYNC loop, or escalate to the operator. Unbounded retry MUST NOT occur. A runtime that has exhausted its recovery attempts MUST suspend the bilateral channel and alert the operator rather than continuing to retry.
+
+**Step gap escalation.** If the step gap between the two runtimes exceeds `max_step_gap` at any point during NEGOTIATE, the runtime MUST escalate immediately without further RESYNC attempts. A large step gap indicates either an extended partition (where the ahead runtime processed many messages without the behind runtime) or an active attacker replaying old states. In either case, automatic recovery risks accepting attacker-controlled frames.
+
+**CORRUPTION escalation.** If NEGOTIATE produces a CORRUPTION diagnosis (same step, different state hash), the runtime MUST escalate immediately. CORRUPTION indicates that both runtimes advanced to the same step but arrived at different ratchet states — this is possible only through a bug, data corruption, or an active attack. No automatic recovery is possible because neither side can determine which state is correct.
+
+**RESYNC algorithm.** When the behind runtime needs to catch up to the ahead runtime:
+
+1. The ahead runtime retransmits the frame(s) for the diverged step(s), with the `RECOVERY` flag set in the envelope.
+2. The behind runtime validates each retransmitted frame against its current (behind) state and advances `S_AB` and `Sₗ` on success.
+3. After each advancement, the behind runtime sends a recovery confirmation: a `state_hash` at the advanced step (using the NEGOTIATE message format from §7.2).
+4. The ahead runtime verifies that the confirmation's `state_hash` matches its own state hash at that step.
+5. If the confirmation matches, the step gap has decreased by one. Repeat until the gap is zero or `max_recovery_attempts` is exceeded.
+6. When the gap reaches zero, both runtimes exchange a normal framed message (without `RECOVERY` flag) to confirm synchronization. If this message validates on both sides, recovery is complete and normal operation resumes.
+
+**Recovery MUST NOT advance beyond the ahead runtime's current state.** The behind runtime catches up to where the ahead runtime already is — it does not advance past it. This prevents a scenario where recovery creates a new divergence by racing ahead of the peer.
+
+**Forward secrecy during recovery.** Retransmitted frames during RESYNC are the same frames that were originally generated. The recovery protocol does not generate new frames — it replays the frames that caused the divergence. This preserves the property that each `(S_AB, t)` pair produces exactly one deterministic frame (via the shared PRNG, §6.3).
 
 ---
 
