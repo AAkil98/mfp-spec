@@ -206,7 +206,13 @@ A valid response from an agent — itself wrapped in a correct frame for step `t
 
 ## Open Questions
 
-1. **Tool interface as attack surface.** The agent-host architecture (Design Decision 7) eliminates the primary concern: tool invocation goes to the runtime itself, not through a separable interface. The remaining question: in implementations where the agent's execution environment is not fully sandboxed (e.g., an agent with network access or filesystem access), can the agent exfiltrate information that weakens the protocol? What are the minimum isolation requirements the host must enforce beyond tool-call mediation?
+1. **Tool interface as attack surface — RESOLVED.** The agent-host architecture (Design Decision 7) eliminates the primary concern: tool invocation goes to the runtime itself, not through a separable interface. Minimum isolation requirements are defined in `threat-model.md` §5 as three tiers:
+
+   - **Level 1 (MUST):** Agents cannot read ratchet state, forge frames, or access other agents' channels. The runtime controls the call site, structurally enforcing isolation properties I1 (total mediation) and I6 (deterministic identity). Achievable in shared-process deployments where agents are callables invoked by the runtime.
+   - **Level 2 (SHOULD):** Agents run in isolated execution contexts that enforce all mandatory isolation properties I1–I6. Requires OS-level isolation (subprocess with seccomp, container, or VM) or architectural isolation (remote LLM API). Prevents compromised agents from extracting protocol state via side channels.
+   - **Level 3 (MAY):** Implementations additionally enforce recommended properties I7 (timing isolation), I8 (resource limits), and I9 (audit logging). Addresses availability attacks and enables post-compromise forensics.
+
+   The pymfp 1.0 reference implementation targets Level 1. Level 2+ is a post-1.0 goal (subprocess agent mode).
 
 2. **Encoding algorithm vocabulary.** The agent-host architecture (Design Decision 7) narrows this question: since no LLM ever sees the encoded payload — the runtime encodes on send and decodes on receive — the encoding scheme does not need to be LLM-opaque. The remaining question: which encoding schemes satisfy the requirements of determinism, tamper-evidence, and efficient rotation? What is the minimal encoding that provides payload integrity without redundant overhead given that frame validation already provides message-level authentication?
 
