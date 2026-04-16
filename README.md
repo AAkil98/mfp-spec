@@ -22,7 +22,7 @@ MFP is a symmetric frame envelope protocol for secure, peer-to-peer communicatio
 
 ## Implementations
 
-- **Python:** [MFP](https://github.com/Madahub-dev/MFP) — Production-ready Python implementation (`pymfp` on PyPI)
+- **Python:** [MFP](https://github.com/AAkil98/MFP) — Production-ready Python implementation (`pymfp` on PyPI)
 
 ## Contributing
 
